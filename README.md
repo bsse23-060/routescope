@@ -18,7 +18,8 @@ The root directory is a self-contained static site (GitHub Pages compatible). St
 2. Toggle between **Link-state / Dijkstra** and **Distance-vector / BF**. Step, scrub, or autoplay computed frames.
 3. Drag router locations, add a router or connection, edit a connection's positive integer cost, or fail/restore a connection.
 4. Use **Run count-to-infinity demo** to disconnect B–C in a three-router corridor while preserving old distance advertisements. Observe A and B temporarily forwarding toward each other before routes become unreachable under the infinity cap.
-5. Inspect the route table, final-cost agreement and distance-vector update chart. Export the experiment (topology, complete traces and advertised paths) as JSON. Unreachable costs are serialized as the string `"Infinity"`.
+5. Enable **split horizon with poison reverse** and repeat the same failure. The matched comparison computes both policies on an identical fixture; the checkbox controls the actual playback. Stale finite advertisements are explicitly labeled when the next-hop chain traverses a failed link or its physical cost disagrees.
+6. Inspect the route table, final-cost agreement and distance-vector update chart. Export the experiment (topology, complete traces and advertised paths) as JSON. Unreachable costs are serialized as the string `"Infinity"`.
 
 ## Technical architecture
 
@@ -67,11 +68,11 @@ Computed by the pure engine, starting from empty distance vectors (cost cap 1000
 | Count-to-infinity | 3 | 2 | 2 | 2 | 3 | 12 |
 | Campus mesh | 6 | 9 | 7 | 9 | 4 | 72 |
 
-The warm-start failure preset (cap 12) produces A → B → A forwarding loops over rounds 1–9; the vector tables stabilize by round 12. All 106 source/destination pairs across these four cold-start presets match Dijkstra costs. The unit test also checks 40 seeded generated graphs with arbitrary disconnections.
+The warm-start failure preset (cap 12) produces A → B → A forwarding loops over rounds 1–9; the vector tables stabilize by round 12. With poison reverse, the identical failure reaches a stable round in 3 rounds (6 directed advertisements) with zero loop rounds, versus 12 rounds (24 advertisements) and 9 loop rounds for plain BF. Poison reverse does not prevent every possible multi-router loop. **[Matched policy comparison screenshot](docs/policy-comparison.png).** All 106 source/destination pairs across these four cold-start presets match Dijkstra costs. The unit test also checks 40 seeded generated graphs with arbitrary disconnections.
 
 ## Model limitations
 
-This is an educational model, not a simulator of the full OSPF or RIP protocol. Dijkstra has an instant global view of topology. The distance-vector model omits timers, split horizon/poison reverse, loss, asymmetric costs, flooding/LSAs, asynchronous advertisements, route preferences, and equal-cost multipath. The configurable infinity cap can intentionally make routes with a cost at or above that threshold unreachable even if link-state finds a path. A high cap may exceed the maximum trace length during failure experiments. A loop warning follows currently advertised next hops, which may briefly reference a failed path or disagree with advertised cost.
+This is an educational model, not a simulator of the full OSPF or RIP protocol. Dijkstra has an instant global view of topology. The distance-vector model omits timers, simple split horizon without poisoning, loss, asymmetric costs, flooding/LSAs, asynchronous advertisements, route preferences, and equal-cost multipath. The configurable infinity cap can intentionally make routes with a cost at or above that threshold unreachable even if link-state finds a path. A high cap may exceed the maximum trace length during failure experiments. A loop warning follows currently advertised next hops, which may briefly reference a failed path or disagree with advertised cost.
 
 ## References and design inspiration
 

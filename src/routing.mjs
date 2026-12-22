@@ -23,24 +23,45 @@ export function initialVectors(nodes){const ids=nodes.map(n=>n.id);return Object
 /** Synchronous Bellman-Ford message rounds: each router recomputes using neighbors' previous advertisements.
  * Infinity cap prevents endless count-to-infinity: paths at/above cap become unreachable.
  */
-export function distanceVector(nodes,links,{initial=null,cap=1000,maxRounds=200}={}){
- const g=neighbors(nodes,links),ids=Object.keys(g);let curr=initial?clone(initial):initialVectors(nodes);const frames=[{round:0,table:clone(curr),changes:0,advertisements:0}];let converged=false, advertisements=0;
+export function distanceVector(nodes,links,{initial=null,cap=1000,maxRounds=200,poisonReverse=false}={}){
+ const g=neighbors(nodes,links),ids=Object.keys(g);if(!Number.isInteger(cap)||cap<3||cap>10000||!Number.isInteger(maxRounds)||maxRounds<1||maxRounds>200||typeof poisonReverse!=='boolean')throw Error('Invalid DV settings.');if(initial){for(const a of ids)for(const b of ids){const v=initial[a]?.[b];if(!v||!(v.cost===INF||(Number.isInteger(v.cost)&&v.cost>=0))||(v.next!==null&&!ids.includes(v.next))||(a===b&&(v.cost!==0||v.next!==null)))throw Error('Invalid initial vector table.');}}let curr=initial?clone(initial):initialVectors(nodes);const frames=[{round:0,table:clone(curr),changes:0,advertisements:0}];let converged=false, advertisements=0;
  for(let round=1;round<=maxRounds;round++){
   const next=initialVectors(nodes);let changes=0;
   for(const a of ids){advertisements+=g[a].length;
    for(const b of ids)if(a!==b){let best=INF,hop=null;
-    for(const e of g[a]){const cost=e.cost+curr[e.to][b].cost;if(cost<best&&cost<cap){best=cost;hop=e.to;}}
+    for(const e of g[a]){const advertised=curr[e.to][b];if(poisonReverse&&advertised.next===a)continue;const cost=e.cost+advertised.cost;if(cost<best&&cost<cap){best=cost;hop=e.to;}}
     next[a][b]={cost:best,next:hop};if(best!==curr[a][b].cost||hop!==curr[a][b].next)changes++;
    }
   }
   frames.push({round,table:clone(next),changes,advertisements});curr=next;if(changes===0){converged=true;break;}
  }
- return {frames,table:curr,converged,advertisements,rounds:frames.length-1,cap};
+ return {frames,table:curr,converged,advertisements,rounds:frames.length-1,cap,poisonReverse};
 }
 export function vectorPath(table,source,target){
  if(source===target)return {path:[source],loop:false};if(table[source]?.[target]?.cost===INF)return {path:[],loop:false};const path=[source];const seen=new Set(path);let cur=source;
  while(cur!==target){cur=table[cur]?.[target]?.next;if(cur==null)return {path:[],loop:false};path.push(cur);if(seen.has(cur))return {path,loop:true};seen.add(cur);}
  return {path,loop:false};
+}
+/** Trace a currently advertised forwarding path against the active topology.
+ * A finite advertisement alone does not establish a working path. */
+export function forwardingStatus(table,source,target,links){
+ const result=vectorPath(table,source,target);
+ if(result.loop)return {...result,status:'loop'};
+ if(!result.path.length)return {...result,status:table[source]?.[target]?.cost===INF?'unreachable':'stale'};
+ for(let i=1;i<result.path.length;i++){
+  const a=result.path[i-1],b=result.path[i];if(!links.some(e=>e.up&&((e.a===a&&e.b===b)||(e.a===b&&e.b===a))))return {...result,status:'stale'};
+ }
+ const actualCost=result.path.slice(1).reduce((total,b,i)=>{const a=result.path[i];return total+links.find(e=>e.up&&((e.a===a&&e.b===b)||(e.a===b&&e.b===a))).weight},0);
+ return {...result,status:actualCost===table[source][target].cost?'valid':'stale',actualCost};
+}
+/** Identical warm-start line failure under two advertisement policies. */
+export function compareFailurePolicies(){
+ return [false,true].map(poisonReverse=>{
+  const {nodes,links}=preset('triangle'),cap=12,options={cap,poisonReverse};
+  const before=distanceVector(nodes,links,options);links[1].up=false;
+  const after=distanceVector(nodes,links,{...options,initial:before.table});
+  return {poisonReverse,rounds:after.rounds,converged:after.converged,loopRounds:after.frames.filter(f=>f.round>0&&vectorPath(f.table,'A','C').loop).length,advertisements:after.advertisements};
+ });
 }
 export const presets={
  metro:{name:'Metro backbone',nodes:[{id:'A',x:100,y:220},{id:'B',x:260,y:95},{id:'C',x:270,y:350},{id:'D',x:455,y:110},{id:'E',x:460,y:335},{id:'F',x:655,y:220}],links:[['A','B',3],['A','C',5],['B','C',2],['B','D',4],['C','E',2],['D','E',3],['D','F',5],['E','F',2],['C','D',7]]},

@@ -20,6 +20,21 @@ with sync_playwright() as p:
     if '--capture' in sys.argv: page.screenshot(path='docs/failure.png',full_page=True)
     page.locator('#finish').click()
     assert page.locator('#route-state').inner_text()=='UNREACHABLE'
+    assert '12 rounds / 9 loop rounds / 24 vectors' in page.locator('#plain-result').inner_text()
+    assert '3 rounds / 0 loop rounds / 6 vectors' in page.locator('#poison-result').inner_text()
+    page.locator('#start').click()
+    assert page.locator('#route-state').inner_text()=='STALE ROUTE'
+    page.locator('#source').select_option('B')
+    assert page.locator('#round-label').inner_text()=='DV ROUND 0'
+    assert page.locator('#route-state').inner_text()=='STALE ROUTE'
+    page.locator('#source').select_option('A')
+    page.locator('#poison').check()
+    page.locator('#loop-lab').click()
+    assert page.locator('#route-state').inner_text()!='LOOP'
+    page.locator('#finish').click()
+    assert page.locator('#route-state').inner_text()=='UNREACHABLE'
+    assert page.locator('#dv-rounds').inner_text()=='3'
+    if '--capture' in sys.argv: page.screenshot(path='docs/policy-comparison.png',full_page=True)
     page.locator('#toggle-link').click()
     page.locator('#finish').click()
     assert page.locator('#cost').inner_text()=='2'
