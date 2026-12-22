@@ -39,6 +39,12 @@ with sync_playwright() as p:
     mobile.goto(BASE)
     assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     assert mobile.locator('#cost').inner_text()=='9'
+    mobile.locator('#mode').select_option('dv')
+    mobile.locator('#loop-lab').click()
+    mobile.locator('#finish').click()
+    assert mobile.locator('#route-state').inner_text()=='UNREACHABLE'
+    assert mobile.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    mobile.locator('#reset').click()
     if '--capture' in sys.argv: mobile.screenshot(path='docs/mobile.png',full_page=True)
     browser.close()
 print('PASS desktop/mobile simulation, failure loop, recovery, topology edits, export; no page errors')
