@@ -12,7 +12,7 @@ export function dijkstra(nodes,links,source){
  const g=neighbors(nodes,links), ids=Object.keys(g);if(!ids.includes(source))throw Error('Unknown source');
  const dist=Object.fromEntries(ids.map(id=>[id,INF])),prev=Object.fromEntries(ids.map(id=>[id,null]));
  const remaining=new Set(ids),steps=[];dist[source]=0;let relaxations=0;
- while(remaining.size){const u=[...remaining].sort((a,b)=>dist[a]-dist[b]||a.localeCompare(b))[0];if(dist[u]===INF)break;remaining.delete(u);const changes=[];
+ while(remaining.size){let u=null;for(const candidate of remaining){if(u===null||dist[candidate]<dist[u]||(dist[candidate]===dist[u]&&candidate.localeCompare(u)<0))u=candidate;}if(dist[u]===INF)break;remaining.delete(u);const changes=[];
  for(const edge of g[u])if(remaining.has(edge.to)){relaxations++;const cand=dist[u]+edge.cost;if(cand<dist[edge.to]){dist[edge.to]=cand;prev[edge.to]=u;changes.push(edge.to);}}
  steps.push({settled:u,dist:{...dist},prev:{...prev},visited:ids.filter(i=>!remaining.has(i)),changes,relaxations});}
  return {dist,prev,steps,relaxations};
@@ -70,3 +70,19 @@ export const presets={
  mesh:{name:'Campus mesh',nodes:[{id:'A',x:120,y:110},{id:'B',x:120,y:335},{id:'C',x:365,y:110},{id:'D',x:365,y:335},{id:'E',x:630,y:110},{id:'F',x:630,y:335}],links:[['A','B',5],['A','C',2],['B','D',1],['A','D',7],['C','D',2],['C','E',4],['D','F',3],['D','E',5],['E','F',1]]}
 };
 export function preset(key){const p=presets[key];return {nodes:p.nodes.map(n=>({...n})),links:p.links.map(([a,b,weight])=>({a,b,weight,up:true}))};}
+
+/** Restore only the topology and controls of an exported experiment. Derived
+ * route tables and any historical advertisements are deliberately recomputed. */
+export function importExperiment(text){
+ if(typeof text!=='string'||text.length>8_000_000)throw Error('Choose an experiment JSON file up to 8 MB.');
+ let input;try{input=JSON.parse(text)}catch{throw Error('Invalid JSON.')}
+ if(!input||input.schema!=='routescope.experiment.v1')throw Error('Unsupported experiment schema.');
+ const {topology,source,dest,mode,cap,poisonReverse}=input;
+ if(!topology||!Array.isArray(topology.nodes)||!Array.isArray(topology.links)||topology.links.length>153)throw Error('Missing or oversized topology.');
+ if(topology.nodes.some(n=>!n||typeof n!=='object'||!Number.isFinite(n.x)||!Number.isFinite(n.y)||n.x<0||n.x>760||n.y<0||n.y>440)||topology.links.some(e=>!e||typeof e!=='object'))throw Error('Invalid router coordinates or link.');
+ const nodes=topology.nodes.map(({id,x,y})=>({id,x,y}));
+ const links=topology.links.map(({a,b,weight,up})=>({a,b,weight,up}));
+ validate(nodes,links);
+ if(!nodes.some(n=>n.id===source)||!nodes.some(n=>n.id===dest)||!['ls','dv'].includes(mode)||!Number.isInteger(cap)||cap<3||cap>10000||typeof poisonReverse!=='boolean')throw Error('Invalid source, destination or simulator settings.');
+ return {topology:{nodes,links},source,dest,mode,cap,poisonReverse};
+}

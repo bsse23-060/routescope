@@ -21,3 +21,12 @@ test('stale finite advertisements cannot be mistaken for working paths',()=>{
 test('invalid DV parameters and seed tables rejected; capped trace remains nonconverged',()=>{
  const {nodes,links}=preset('triangle');assert.throws(()=>distanceVector(nodes,links,{cap:1}));assert.throws(()=>distanceVector(nodes,links,{maxRounds:0}));assert.throws(()=>distanceVector(nodes,links,{initial:{}}));assert.equal(distanceVector(nodes,links,{maxRounds:1}).converged,false);
 });
+
+test('import experiment restores settings and normalizes topology without trusting derived tables',async()=>{
+ const {importExperiment,preset}=await import('../src/routing.mjs');
+ const topology=preset('triangle');topology.links[1].up=false;
+ const report={schema:'routescope.experiment.v1',topology,source:'A',dest:'C',mode:'dv',cap:12,poisonReverse:true,distanceVector:{evil:42}};
+ assert.deepEqual(importExperiment(JSON.stringify(report)),{topology,source:'A',dest:'C',mode:'dv',cap:12,poisonReverse:true});
+ for(const bad of [{...report,source:'unknown'},{...report,topology:{nodes:[null],links:[]}},{...report,topology:{nodes:topology.nodes,links:[{...topology.links[0],weight:0}]}},{...report,cap:2},{...report,mode:'broken'}])assert.throws(()=>importExperiment(JSON.stringify(bad)));
+ assert.throws(()=>importExperiment('{'));
+});

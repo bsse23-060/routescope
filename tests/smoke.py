@@ -1,4 +1,4 @@
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 import sys, pathlib, os
 BASE=sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:4174'
 with sync_playwright() as p:
@@ -48,6 +48,15 @@ with sync_playwright() as p:
     assert page.locator('#cost').inner_text()=='5'
     with page.expect_download() as d:page.locator('#export').click()
     assert d.value.suggested_filename=='routescope-experiment.json'
+    saved=d.value.path()
+    page.locator('#reset').click()
+    page.locator('#import').set_input_files(saved)
+    expect(page.locator("#import-status")).to_contain_text("Topology restored")
+    assert page.locator('#cost').inner_text()=='5'
+    assert page.locator('#dest').input_value()=='Z'
+    page.locator('#import').set_input_files({'name':'invalid.json','mimeType':'application/json','buffer':b'{}'})
+    expect(page.locator("#import-status")).to_contain_text("Import rejected")
+    assert page.locator('#cost').inner_text()=='5'
     assert not errors, errors
     assert not external, external
     mobile=browser.new_page(viewport={'width':390,'height':844},is_mobile=True,device_scale_factor=1)

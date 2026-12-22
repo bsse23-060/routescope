@@ -21,6 +21,12 @@ The root directory is a self-contained static site (GitHub Pages compatible). St
 5. Enable **split horizon with poison reverse** and repeat the same failure. The matched comparison computes both policies on an identical fixture; the checkbox controls the actual playback. Stale finite advertisements are explicitly labeled when the next-hop chain traverses a failed link or its physical cost disagrees.
 6. Inspect the route table, final-cost agreement and distance-vector update chart. Export the experiment (topology, complete traces and advertised paths) as JSON. Unreachable costs are serialized as the string `"Infinity"`.
 
+### Restore and explain an experiment
+
+Export your topology as JSON, then use **Restore topology from experiment JSON** to reopen it. The topology, endpoints, simulator, infinity cap, and poison-reverse setting are restored; historical advertisements and route tables are not trusted or restored. The engine recomputes a cold-start solution. Malformed, oversized, or inconsistent files are rejected locally without changing the topology.
+
+For a 3-minute demonstration, compare a healthy Metro backbone, then run the B-C failure twice with and without poison reverse. Explain why a neighbor advertising a route whose next hop is the receiving router is poisoned (see [RFC 2453, section 3.4.3](https://www.rfc-editor.org/rfc/rfc2453#section-3.4.3)). This is a model of that mechanism, not the complete RIP protocol.
+
 ## Technical architecture
 
 | Component | Purpose |
