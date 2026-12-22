@@ -1,0 +1,44 @@
+from playwright.sync_api import sync_playwright
+import sys, pathlib, os
+BASE=sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:4174'
+with sync_playwright() as p:
+    browser=p.chromium.launch(headless=True,executable_path=os.getenv("CHROMIUM_EXECUTABLE") or None,channel=os.getenv("PLAYWRIGHT_CHANNEL") or None,args=["--no-sandbox"] if os.getenv("CHROMIUM_EXECUTABLE") else [])
+    page=browser.new_page(viewport={'width':1440,'height':1000},accept_downloads=True)
+    errors=[]
+    external=[]
+    page.on("request",lambda req: external.append(req.url) if not req.url.startswith(BASE) and not req.url.startswith("blob:") and not req.url.startswith("data:") else None)
+    page.on("pageerror",lambda exc:errors.append(str(exc)))
+    page.goto(BASE)
+    page.locator('#route-text').wait_for()
+    assert 'F' in page.locator('#route-text').inner_text()
+    assert page.locator('#cost').inner_text()=='9'
+    if '--capture' in sys.argv: page.screenshot(path='docs/workbench.png',full_page=True)
+    page.locator('#mode').select_option('dv')
+    assert page.locator('#cost').inner_text()=='9'
+    page.locator('#loop-lab').click()
+    assert page.locator('#route-state').inner_text()=='LOOP'
+    if '--capture' in sys.argv: page.screenshot(path='docs/failure.png',full_page=True)
+    page.locator('#finish').click()
+    assert page.locator('#route-state').inner_text()=='UNREACHABLE'
+    page.locator('#toggle-link').click()
+    page.locator('#finish').click()
+    assert page.locator('#cost').inner_text()=='2'
+    page.locator('#router-id').fill('Z')
+    page.locator('#add-router').click()
+    assert '4 routers' in page.locator('#topology-summary').inner_text()
+    page.locator('#new-a').select_option('C');page.locator('#new-b').select_option('Z')
+    page.locator('#add-link').click()
+    page.locator('#dest').select_option('Z')
+    page.locator('#finish').click()
+    assert page.locator('#cost').inner_text()=='5'
+    with page.expect_download() as d:page.locator('#export').click()
+    assert d.value.suggested_filename=='routescope-experiment.json'
+    assert not errors, errors
+    assert not external, external
+    mobile=browser.new_page(viewport={'width':390,'height':844},is_mobile=True,device_scale_factor=1)
+    mobile.goto(BASE)
+    assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    assert mobile.locator('#cost').inner_text()=='9'
+    if '--capture' in sys.argv: mobile.screenshot(path='docs/mobile.png',full_page=True)
+    browser.close()
+print('PASS desktop/mobile simulation, failure loop, recovery, topology edits, export; no page errors')

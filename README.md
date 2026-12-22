@@ -1,0 +1,83 @@
+# RouteScope
+
+**[Live interactive demo](https://bsse23-060.github.io/routescope/)** · [GitHub repository](https://github.com/bsse23-060/routescope/)
+
+**A visual routing-protocol experiment workbench.** Compare link-state shortest paths with synchronous Bellman–Ford distance vectors. Build a topology, change a weight, fail a link, and observe routing convergence. Everything runs in-browser, without a network service or runtime dependencies.
+
+![RouteScope desktop workbench](docs/workbench.png)
+
+[Failure-loop screenshot](docs/failure.png) · [Mobile layout](docs/mobile.png)
+
+## Live demo
+
+The root directory is a self-contained static site (GitHub Pages compatible). Start locally with `npm start`, then open http://127.0.0.1:4174.
+
+## Experiment workflow
+
+1. Select one of the four topology presets and source/destination routers.
+2. Toggle between **Link-state / Dijkstra** and **Distance-vector / BF**. Step, scrub, or autoplay computed frames.
+3. Drag router locations, add a router or connection, edit a connection's positive integer cost, or fail/restore a connection.
+4. Use **Run count-to-infinity demo** to disconnect B–C in a three-router corridor while preserving old distance advertisements. Observe A and B temporarily forwarding toward each other before routes become unreachable under the infinity cap.
+5. Inspect the route table, final-cost agreement and distance-vector update chart. Export the experiment (topology, complete traces and advertised paths) as JSON. Unreachable costs are serialized as the string `"Infinity"`.
+
+## Technical architecture
+
+| Component | Purpose |
+|---|---|
+| `src/routing.mjs` | Pure topology validation, Dijkstra, synchronous Bellman–Ford, path reconstruction and presets |
+| `app.mjs` | DOM/SVG graph, inspector, playback, route table and export |
+| `scripts/serve.mjs` | Allowlisted local static server on loopback |
+| `tests/routing.test.mjs` | Known-path, all-preset equivalence, disconnected graph, warm failure, restoration and validation tests |
+| `tests/smoke.py` | Headless-browser interaction test, including mobile width and export |
+
+Dijkstra uses deterministic lexicographic tie breaking and scans unsettled vertices rather than a priority queue: O(V² + E) time for one source. Bellman–Ford distance vectors recompute all destinations at all routers from their neighbors' previous-round advertisements: O(V · E) computation per synchronous round for this undirected graph, plus O(V²) storage per frame. The lab caps topology size at 18 routers and the distance-vector trace at 200 rounds.
+
+Distance-vector rounds count changed entries across all routing tables. The algorithm declares convergence on a round with no changes, including next-hop changes. Directed advertisements count one vector sent over each direction of every active link per round, not packets or bytes. Dijkstra relaxations count examined edges to unsettled destinations. **These units are not comparable timing or bandwidth metrics.**
+
+### Reproduce and test
+
+Node 20+ is sufficient for the application and unit tests:
+
+```bash
+npm test
+npm start
+```
+
+Optional browser integration checks (Python 3.12, Playwright):
+
+```bash
+pip install -r requirements-test.txt
+python -m playwright install --with-deps chromium
+npm start
+# In a second terminal:
+python tests/smoke.py
+
+# Optional: use an already-installed Chrome browser
+# Set PLAYWRIGHT_CHANNEL=chrome before running smoke.py
+```
+
+## Reproducible preset results
+
+Computed by the pure engine, starting from empty distance vectors (cost cap 1000).
+
+| Preset | Routers | Active links | A → last router cost | Dijkstra relaxations | DV rounds | Directed advertisements |
+|---|---:|---:|---:|---:|---:|---:|
+| Metro | 6 | 9 | 9 | 9 | 5 | 90 |
+| Corridor | 5 | 4 | 8 | 4 | 5 | 40 |
+| Count-to-infinity | 3 | 2 | 2 | 2 | 3 | 12 |
+| Campus mesh | 6 | 9 | 7 | 9 | 4 | 72 |
+
+The warm-start failure preset (cap 12) produces A → B → A forwarding loops over rounds 1–9; the vector tables stabilize by round 12. All 106 source/destination pairs across these four cold-start presets match Dijkstra costs. The unit test also checks 40 seeded generated graphs with arbitrary disconnections.
+
+## Model limitations
+
+This is an educational model, not a simulator of the full OSPF or RIP protocol. Dijkstra has an instant global view of topology. The distance-vector model omits timers, split horizon/poison reverse, loss, asymmetric costs, flooding/LSAs, asynchronous advertisements, route preferences, and equal-cost multipath. The configurable infinity cap can intentionally make routes with a cost at or above that threshold unreachable even if link-state finds a path. A high cap may exceed the maximum trace length during failure experiments. A loop warning follows currently advertised next hops, which may briefly reference a failed path or disagree with advertised cost.
+
+## References and design inspiration
+
+- [RFC 2328: OSPF Version 2](https://www.rfc-editor.org/rfc/rfc2328) — link-state protocol background, not a full implementation.
+- [RFC 2453: RIP Version 2](https://www.rfc-editor.org/rfc/rfc2453) — distance-vector dynamics and count-to-infinity background.
+- [GNS3 documentation](https://docs.gns3.com/) — topology-centric network workbench inspiration only; original branding, interface, engine and fixture topology.
+- [Dijkstra's original shortest-path paper (1959)](https://doi.org/10.1007/BF01386390).
+
+Created with AI assistance as a portfolio-oriented educational implementation. Topologies are original synthetic fixtures, not production networks or private user data. No independent performance or real-network deployment is claimed.

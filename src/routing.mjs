@@ -1,0 +1,51 @@
+export const INF=Infinity;
+export function validate(nodes, links) {
+ if(!Array.isArray(nodes)||!nodes.length||nodes.length>18)throw Error('Use between 1 and 18 routers.');
+ const ids=new Set();
+ for(const {id,x,y} of nodes){if(typeof id!=='string'||!/^\w{1,8}$/.test(id)||ids.has(id)||!Number.isFinite(x)||!Number.isFinite(y))throw Error('Invalid or duplicate router ID or coordinates.');ids.add(id);}
+ const pairs=new Set();
+ for(const e of links){const key=[e.a,e.b].sort().join('|');if(!ids.has(e.a)||!ids.has(e.b)||e.a===e.b||!(Number.isInteger(e.weight)&&e.weight>=1&&e.weight<=99)||pairs.has(key)||typeof e.up!=='boolean')throw Error('Invalid or duplicate link: '+key);pairs.add(key);}
+ return true;
+}
+export function neighbors(nodes,links){validate(nodes,links);const g=Object.fromEntries(nodes.map(n=>[n.id,[]]));for(const e of links)if(e.up){g[e.a].push({to:e.b,cost:e.weight});g[e.b].push({to:e.a,cost:e.weight});}for(const list of Object.values(g))list.sort((a,b)=>a.to.localeCompare(b.to));return g;}
+export function dijkstra(nodes,links,source){
+ const g=neighbors(nodes,links), ids=Object.keys(g);if(!ids.includes(source))throw Error('Unknown source');
+ const dist=Object.fromEntries(ids.map(id=>[id,INF])),prev=Object.fromEntries(ids.map(id=>[id,null]));
+ const remaining=new Set(ids),steps=[];dist[source]=0;let relaxations=0;
+ while(remaining.size){const u=[...remaining].sort((a,b)=>dist[a]-dist[b]||a.localeCompare(b))[0];if(dist[u]===INF)break;remaining.delete(u);const changes=[];
+ for(const edge of g[u])if(remaining.has(edge.to)){relaxations++;const cand=dist[u]+edge.cost;if(cand<dist[edge.to]){dist[edge.to]=cand;prev[edge.to]=u;changes.push(edge.to);}}
+ steps.push({settled:u,dist:{...dist},prev:{...prev},visited:ids.filter(i=>!remaining.has(i)),changes,relaxations});}
+ return {dist,prev,steps,relaxations};
+}
+export function pathFromPrev(prev,source,target){if(source===target)return [source];const path=[target],seen=new Set(path);let cur=target;while(cur!==source){cur=prev[cur];if(cur==null||seen.has(cur))return [];seen.add(cur);path.unshift(cur);}return path;}
+const clone=(table)=>Object.fromEntries(Object.entries(table).map(([a,row])=>[a,Object.fromEntries(Object.entries(row).map(([b,v])=>[b,{...v}]))]));
+export function initialVectors(nodes){const ids=nodes.map(n=>n.id);return Object.fromEntries(ids.map(a=>[a,Object.fromEntries(ids.map(b=>[b,{cost:a===b?0:INF,next:null}]))]));}
+/** Synchronous Bellman-Ford message rounds: each router recomputes using neighbors' previous advertisements.
+ * Infinity cap prevents endless count-to-infinity: paths at/above cap become unreachable.
+ */
+export function distanceVector(nodes,links,{initial=null,cap=1000,maxRounds=200}={}){
+ const g=neighbors(nodes,links),ids=Object.keys(g);let curr=initial?clone(initial):initialVectors(nodes);const frames=[{round:0,table:clone(curr),changes:0,advertisements:0}];let converged=false, advertisements=0;
+ for(let round=1;round<=maxRounds;round++){
+  const next=initialVectors(nodes);let changes=0;
+  for(const a of ids){advertisements+=g[a].length;
+   for(const b of ids)if(a!==b){let best=INF,hop=null;
+    for(const e of g[a]){const cost=e.cost+curr[e.to][b].cost;if(cost<best&&cost<cap){best=cost;hop=e.to;}}
+    next[a][b]={cost:best,next:hop};if(best!==curr[a][b].cost||hop!==curr[a][b].next)changes++;
+   }
+  }
+  frames.push({round,table:clone(next),changes,advertisements});curr=next;if(changes===0){converged=true;break;}
+ }
+ return {frames,table:curr,converged,advertisements,rounds:frames.length-1,cap};
+}
+export function vectorPath(table,source,target){
+ if(source===target)return {path:[source],loop:false};if(table[source]?.[target]?.cost===INF)return {path:[],loop:false};const path=[source];const seen=new Set(path);let cur=source;
+ while(cur!==target){cur=table[cur]?.[target]?.next;if(cur==null)return {path:[],loop:false};path.push(cur);if(seen.has(cur))return {path,loop:true};seen.add(cur);}
+ return {path,loop:false};
+}
+export const presets={
+ metro:{name:'Metro backbone',nodes:[{id:'A',x:100,y:220},{id:'B',x:260,y:95},{id:'C',x:270,y:350},{id:'D',x:455,y:110},{id:'E',x:460,y:335},{id:'F',x:655,y:220}],links:[['A','B',3],['A','C',5],['B','C',2],['B','D',4],['C','E',2],['D','E',3],['D','F',5],['E','F',2],['C','D',7]]},
+ line:{name:'Five-hop corridor',nodes:[{id:'A',x:95,y:220},{id:'B',x:240,y:150},{id:'C',x:385,y:220},{id:'D',x:530,y:150},{id:'E',x:675,y:220}],links:[['A','B',2],['B','C',2],['C','D',2],['D','E',2]]},
+ triangle:{name:'Count-to-infinity lab',nodes:[{id:'A',x:170,y:220},{id:'B',x:390,y:120},{id:'C',x:610,y:220}],links:[['A','B',1],['B','C',1]]},
+ mesh:{name:'Campus mesh',nodes:[{id:'A',x:120,y:110},{id:'B',x:120,y:335},{id:'C',x:365,y:110},{id:'D',x:365,y:335},{id:'E',x:630,y:110},{id:'F',x:630,y:335}],links:[['A','B',5],['A','C',2],['B','D',1],['A','D',7],['C','D',2],['C','E',4],['D','F',3],['D','E',5],['E','F',1]]}
+};
+export function preset(key){const p=presets[key];return {nodes:p.nodes.map(n=>({...n})),links:p.links.map(([a,b,weight])=>({a,b,weight,up:true}))};}

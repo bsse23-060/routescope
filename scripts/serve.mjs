@@ -1,0 +1,4 @@
+import http from 'node:http';import fs from 'node:fs/promises';import path from 'node:path';import {fileURLToPath} from 'node:url';
+const root=fileURLToPath(new URL('../',import.meta.url));const files=new Set(['/', '/index.html','/styles.css','/app.mjs','/src/routing.mjs','/favicon.svg']);
+const mime={'.html':'text/html','.css':'text/css','.mjs':'text/javascript','.svg':'image/svg+xml'};
+http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost').pathname;if(!files.has(url)){res.writeHead(404);res.end();return;}const p=path.join(root,url==='/'?'index.html':url.slice(1));res.setHeader('Content-Type',mime[path.extname(p)]+'; charset=utf-8');res.end(await fs.readFile(p));}catch{res.writeHead(500);res.end();}}).listen(Number(process.env.PORT||4174),'127.0.0.1',()=>console.log('RouteScope http://127.0.0.1:'+Number(process.env.PORT||4174)));
