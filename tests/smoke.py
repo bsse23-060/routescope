@@ -73,6 +73,15 @@ with sync_playwright() as p:
     page.locator('#import').set_input_files({'name':'invalid.json','mimeType':'application/json','buffer':b'{}'})
     expect(page.locator("#import-status")).to_contain_text("Import rejected")
     assert page.locator('#cost').inner_text()=='5'
+    # Simulate asynchronous file reads: a preset switch must beat an older import.
+    page.evaluate("() => { window.originalFileText=File.prototype.text; File.prototype.text=function(){return new Promise(resolve=>window.finishImport=()=>window.originalFileText.call(this).then(resolve));}; }")
+    page.locator('#import').set_input_files(saved)
+    expect(page.locator('#import-status')).to_contain_text('Reading experiment')
+    page.locator('#preset').select_option('mesh')
+    page.evaluate("async () => { await window.finishImport(); File.prototype.text=window.originalFileText; }")
+    expect(page.locator('#topology-summary')).to_contain_text('6 routers')
+    expect(page.locator('#dest')).to_have_value('F')
+    expect(page.locator('#cost')).to_have_text('7')
     assert not errors, errors
     assert not external, external
     if BASE.startswith('http://127.0.0.1'):
