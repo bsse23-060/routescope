@@ -1,10 +1,11 @@
 export const INF=Infinity;
 export function validate(nodes, links) {
  if(!Array.isArray(nodes)||!nodes.length||nodes.length>18)throw Error('Use between 1 and 18 routers.');
+ if(!Array.isArray(links)||links.length>nodes.length*(nodes.length-1)/2)throw Error('Invalid link list or too many links.');
  const ids=new Set();
- for(const {id,x,y} of nodes){if(typeof id!=='string'||!/^\w{1,8}$/.test(id)||ids.has(id)||!Number.isFinite(x)||!Number.isFinite(y))throw Error('Invalid or duplicate router ID or coordinates.');ids.add(id);}
+ for(const node of nodes){if(!node||typeof node!=='object')throw Error('Invalid router.');const {id,x,y}=node;if(typeof id!=='string'||!/^\w{1,8}$/.test(id)||ids.has(id)||!Number.isFinite(x)||!Number.isFinite(y))throw Error('Invalid or duplicate router ID or coordinates.');ids.add(id);}
  const pairs=new Set();
- for(const e of links){const key=[e.a,e.b].sort().join('|');if(!ids.has(e.a)||!ids.has(e.b)||e.a===e.b||!(Number.isInteger(e.weight)&&e.weight>=1&&e.weight<=99)||pairs.has(key)||typeof e.up!=='boolean')throw Error('Invalid or duplicate link: '+key);pairs.add(key);}
+ for(const e of links){if(!e||typeof e!=='object')throw Error('Invalid link.');const key=[e.a,e.b].sort().join('|');if(!ids.has(e.a)||!ids.has(e.b)||e.a===e.b||!(Number.isInteger(e.weight)&&e.weight>=1&&e.weight<=99)||pairs.has(key)||typeof e.up!=='boolean')throw Error('Invalid or duplicate link: '+key);pairs.add(key);}
  return true;
 }
 export function neighbors(nodes,links){validate(nodes,links);const g=Object.fromEntries(nodes.map(n=>[n.id,[]]));for(const e of links)if(e.up){g[e.a].push({to:e.b,cost:e.weight});g[e.b].push({to:e.a,cost:e.weight});}for(const list of Object.values(g))list.sort((a,b)=>a.to.localeCompare(b.to));return g;}
@@ -78,7 +79,7 @@ export function importExperiment(text){
  let input;try{input=JSON.parse(text)}catch{throw Error('Invalid JSON.')}
  if(!input||input.schema!=='routescope.experiment.v1')throw Error('Unsupported experiment schema.');
  const {topology,source,dest,mode,cap,poisonReverse}=input;
- if(!topology||!Array.isArray(topology.nodes)||!Array.isArray(topology.links)||topology.links.length>153)throw Error('Missing or oversized topology.');
+ if(!topology||!Array.isArray(topology.nodes)||topology.nodes.length<1||topology.nodes.length>18||!Array.isArray(topology.links)||topology.links.length>153)throw Error('Missing or oversized topology.');
  if(topology.nodes.some(n=>!n||typeof n!=='object'||!Number.isFinite(n.x)||!Number.isFinite(n.y)||n.x<0||n.x>760||n.y<0||n.y>440)||topology.links.some(e=>!e||typeof e!=='object'))throw Error('Invalid router coordinates or link.');
  const nodes=topology.nodes.map(({id,x,y})=>({id,x,y}));
  const links=topology.links.map(({a,b,weight,up})=>({a,b,weight,up}));

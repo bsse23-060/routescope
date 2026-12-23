@@ -8,11 +8,27 @@ with sync_playwright() as p:
     external=[]
     page.on("request",lambda req: external.append(req.url) if not req.url.startswith(BASE) and not req.url.startswith("blob:") and not req.url.startswith("data:") else None)
     page.on("pageerror",lambda exc:errors.append(str(exc)))
+    page.on("console",lambda message:errors.append(message.text) if message.type=="error" else None)
     page.goto(BASE)
     page.locator('#route-text').wait_for()
     assert 'F' in page.locator('#route-text').inner_text()
     assert page.locator('#cost').inner_text()=='9'
     if '--capture' in sys.argv: page.screenshot(path='docs/workbench.png',full_page=True)
+    page.locator('[data-link-index="1"]').focus()
+    page.keyboard.press("Enter")
+    assert page.locator('#link-select').input_value()=='1'
+    assert page.evaluate("document.activeElement.getAttribute('data-link-index')")=='1'
+    page.locator('#new-a').select_option('A')
+    page.locator('#new-b').select_option('B')
+    page.locator('#add-link').click()
+    assert 'duplicate' in page.locator('#error').inner_text().lower()
+    assert page.locator('#link-select').input_value()=='1'
+    assert page.locator('#new-b').input_value()=='B'
+    page.locator('#weight').fill('6')
+    page.locator('#apply-weight').click()
+    assert not page.locator('#error').inner_text()
+    assert page.locator('#weight').input_value()=='6'
+    page.locator('#reset').click()
     page.locator('#mode').select_option('dv')
     assert page.locator('#cost').inner_text()=='9'
     page.locator('#loop-lab').click()
@@ -59,6 +75,11 @@ with sync_playwright() as p:
     assert page.locator('#cost').inner_text()=='5'
     assert not errors, errors
     assert not external, external
+    if BASE.startswith('http://127.0.0.1'):
+        assert page.request.get(BASE+'/index.html').headers.get('x-content-type-options')=='nosniff'
+        assert page.request.head(BASE+'/index.html').status==200
+        assert page.request.post(BASE+'/index.html').status==405
+        assert page.request.get(BASE+'/.git/config').status==404
     mobile=browser.new_page(viewport={'width':390,'height':844},is_mobile=True,device_scale_factor=1)
     mobile.goto(BASE)
     assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")

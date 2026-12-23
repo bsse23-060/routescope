@@ -30,3 +30,9 @@ test('import experiment restores settings and normalizes topology without trusti
  for(const bad of [{...report,source:'unknown'},{...report,topology:{nodes:[null],links:[]}},{...report,topology:{nodes:topology.nodes,links:[{...topology.links[0],weight:0}]}},{...report,cap:2},{...report,mode:'broken'}])assert.throws(()=>importExperiment(JSON.stringify(bad)));
  assert.throws(()=>importExperiment('{'));
 });
+
+test('reject non-array, missing, null and oversized topologies before traversal',()=>{
+ const {nodes,links}=preset('triangle');
+ for(const malformed of [null,{},[null],[...links,...links]])assert.throws(()=>validate(nodes,malformed));
+ assert.throws(()=>validate([null],[]));
+});
