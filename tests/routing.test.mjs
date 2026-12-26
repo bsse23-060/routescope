@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {preset,dijkstra,distanceVector,pathFromPrev,vectorPath,forwardingStatus,compareFailurePolicies,validate,INF} from '../src/routing.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {preset,dijkstra,distanceVector,pathFromPrev,vectorPath,forwardingStatus,compareFailurePolicies,validate,removeRouter,INF} from '../src/routing.mjs';
 test('metro shortest route is A-C-E-F, weight 9',()=>{const {nodes,links}=preset('metro'),r=dijkstra(nodes,links,'A');assert.equal(r.dist.F,9);assert.equal(pathFromPrev(r.prev,'A','F').at(-1),'F');assert.equal(r.steps.length,6);});
 test('Dijkstra and distance-vector agree on every preset and every source',()=>{for(const key of ['metro','line','triangle','mesh']){const {nodes,links}=preset(key),v=distanceVector(nodes,links);assert.ok(v.converged);for(const n of nodes){const l=dijkstra(nodes,links,n.id);for(const m of nodes)assert.equal(v.table[n.id][m.id].cost,l.dist[m.id],key+' '+n.id+' '+m.id);}}});
 test('disconnected route is unreachable',()=>{const {nodes,links}=preset('line');links[2].up=false;assert.equal(dijkstra(nodes,links,'A').dist.E,INF);const v=distanceVector(nodes,links);assert.equal(v.table.A.E.cost,INF);assert.deepEqual(vectorPath(v.table,'A','E').path,[]);});
@@ -35,4 +35,14 @@ test('reject non-array, missing, null and oversized topologies before traversal'
  const {nodes,links}=preset('triangle');
  for(const malformed of [null,{},[null],[...links,...links]])assert.throws(()=>validate(nodes,malformed));
  assert.throws(()=>validate([null],[]));
+});
+
+test('router removal removes incident links and cold routing recomputes without mutating input',()=>{
+ const {nodes,links}=preset('line'),revised=removeRouter(nodes,links,'C');
+ assert.equal(revised.nodes.length,4);assert.equal(revised.links.length,2);
+ assert.equal(nodes.length,5);assert.equal(links.length,4);
+ assert.equal(dijkstra(revised.nodes,revised.links,'A').dist.E,INF);
+ assert.equal(distanceVector(revised.nodes,revised.links).table.A.E.cost,INF);
+ assert.throws(()=>removeRouter(nodes,links,'Z'),/Unknown router/);
+ assert.throws(()=>removeRouter([nodes[0]],[],'A'),/at least one/);
 });

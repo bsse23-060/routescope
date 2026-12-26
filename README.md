@@ -88,3 +88,5 @@ This is an educational model, not a simulator of the full OSPF or RIP protocol. 
 - [Dijkstra's original shortest-path paper (1959)](https://doi.org/10.1007/BF01386390).
 
 Created with AI assistance as a portfolio-oriented educational implementation. Topologies are original synthetic fixtures, not production networks or private user data. No independent performance or real-network deployment is claimed.
+
+Remove an existing router using the **Remove router** selector; its incident links are removed in the same edit. If an endpoint disappears, a remaining router is selected, and both routing tables restart cold because the router set has changed. At least one router is required.
