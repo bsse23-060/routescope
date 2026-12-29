@@ -8,6 +8,13 @@ export function validate(nodes, links) {
  for(const e of links){if(!e||typeof e!=='object')throw Error('Invalid link.');const key=[e.a,e.b].sort().join('|');if(!ids.has(e.a)||!ids.has(e.b)||e.a===e.b||!(Number.isInteger(e.weight)&&e.weight>=1&&e.weight<=99)||pairs.has(key)||typeof e.up!=='boolean')throw Error('Invalid or duplicate link: '+key);pairs.add(key);}
  return true;
 }
+/** Remove one router and its incident links without mutating the old graph. */
+export function removeRouter(nodes,links,id){
+ validate(nodes,links);
+ if(nodes.length===1)throw Error('Keep at least one router.');
+ if(!nodes.some(n=>n.id===id))throw Error('Unknown router.');
+ return {nodes:nodes.filter(n=>n.id!==id),links:links.filter(e=>e.a!==id&&e.b!==id)};
+}
 export function neighbors(nodes,links){validate(nodes,links);const g=Object.fromEntries(nodes.map(n=>[n.id,[]]));for(const e of links)if(e.up){g[e.a].push({to:e.b,cost:e.weight});g[e.b].push({to:e.a,cost:e.weight});}for(const list of Object.values(g))list.sort((a,b)=>a.to.localeCompare(b.to));return g;}
 export function dijkstra(nodes,links,source){
  const g=neighbors(nodes,links), ids=Object.keys(g);if(!ids.includes(source))throw Error('Unknown source');

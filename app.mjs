@@ -1,9 +1,9 @@
-import {preset,validate,dijkstra,distanceVector,pathFromPrev,forwardingStatus,compareFailurePolicies,importExperiment,INF} from './src/routing.mjs';
+import {preset,validate,dijkstra,distanceVector,pathFromPrev,forwardingStatus,compareFailurePolicies,importExperiment,removeRouter,INF} from './src/routing.mjs';
 const $=id=>document.getElementById(id),svgNS='http://www.w3.org/2000/svg';
 const svg=(tag,attrs,text)=>{const e=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs||{}))e.setAttribute(k,v);if(text!==undefined)e.textContent=text;return e;};
 const cost=c=>c===INF?'∞':String(c);let topology=preset('metro'),source='A',dest='F',mode='ls',selected=0,ls,dv,cap=1000,frame=0,timer=null,drag=null,context='Initial topology';
 function options(select,arr,value){select.replaceChildren(...arr.map(([id,label])=>{const o=document.createElement('option');o.value=id;o.textContent=label;return o;}));select.value=value;if(!select.value&&select.options.length)select.selectedIndex=0;}
-function controls(){const ids=topology.nodes.map(n=>[n.id,n.id]);options($('source'),ids,source);source=$('source').value;options($('dest'),ids,dest);dest=$('dest').value;options($('new-a'),ids,source);options($('new-b'),ids,dest);options($('link-select'),topology.links.map((e,i)=>[String(i),e.a+' ↔ '+e.b+(e.up?'':' [DOWN]')]),String(selected));selected=Number($('link-select').value);linkControls();}
+function controls(){const ids=topology.nodes.map(n=>[n.id,n.id]);options($('source'),ids,source);source=$('source').value;options($('dest'),ids,dest);dest=$('dest').value;options($('new-a'),ids,source);options($('new-b'),ids,dest);options($('link-select'),topology.links.map((e,i)=>[String(i),e.a+' ↔ '+e.b+(e.up?'':' [DOWN]')]),String(selected));selected=Number($('link-select').value);const prior=$('remove-router-select').value;options($('remove-router-select'),ids,prior||ids.at(-1)?.[0]);$('remove-router').disabled=ids.length===1;linkControls();}
 function linkControls(){const e=topology.links[selected];$('weight').value=e?.weight??1;$('toggle-link').textContent=e?.up?'FAIL LINK':'RESTORE LINK';for(const id of ['apply-weight','toggle-link','remove-link'])$(id).disabled=!e;}
 let importGeneration=0,importPending=false;
 function cancelImport(){
@@ -36,6 +36,14 @@ $('preset').addEventListener('change',()=>{load($('preset').value);});function l
 $('reset').addEventListener('click',()=>load($('preset').value));$('source').addEventListener('change',()=>{cancelImport();source=$('source').value;controls();stop();ls=dijkstra(topology.nodes,topology.links,source);if(mode==='ls')frame=ls.steps.length;render();});$('dest').addEventListener('change',()=>{cancelImport();dest=$('dest').value;render();});$('mode').addEventListener('change',()=>{cancelImport();stop();mode=$('mode').value;frame=timelineLength()-1;render();});
 $('link-select').addEventListener('change',()=>{selected=Number($('link-select').value);linkControls();renderGraph();});$('apply-weight').addEventListener('click',()=>edit(()=>{topology.links[selected].weight=Number($('weight').value);},'Link weight changed'));$('toggle-link').addEventListener('click',()=>edit(()=>{topology.links[selected].up=!topology.links[selected].up;},'Link state changed'));$('remove-link').addEventListener('click',()=>edit(()=>{topology.links.splice(selected,1);selected=0;},'Link removed'));
 $('add-router').addEventListener('click',()=>safe(()=>{const id=$('router-id').value.trim(),next={id,x:80+(topology.nodes.length%5)*145,y:60+Math.floor(topology.nodes.length/5)*100};validate([...topology.nodes,next],topology.links);topology.nodes.push(next);$('router-id').value='';controls();recompute({description:'Router added (cold restart)',end:false});}));
+$('remove-router').addEventListener('click',()=>safe(()=>{
+ const id=$('remove-router-select').value,next=removeRouter(topology.nodes,topology.links,id),oldSource=source,oldDest=dest;
+ topology=next;selected=0;drag=null;
+ if(source===id)source=next.nodes[0].id;
+ if(dest===id)dest=next.nodes.at(-1).id;
+ if((oldSource===id||oldDest===id)&&source===dest&&next.nodes.length>1){if(oldDest===id)dest=next.nodes.find(n=>n.id!==source).id;else source=next.nodes.find(n=>n.id!==dest).id}
+ controls();recompute({description:'Router '+id+' and its incident links removed (cold restart)',end:false});
+}));
 $('add-link').addEventListener('click',()=>edit(()=>{topology.links.push({a:$('new-a').value,b:$('new-b').value,weight:Number($('new-weight').value),up:true});selected=topology.links.length-1;},'Link added'));
 $('apply-cap').addEventListener('click',()=>safe(()=>{const n=Number($('cap').value);if(!Number.isInteger(n)||n<3||n>10000)throw Error('Infinity cap must be integer from 3 to 10000.');cap=n;recompute({description:'Infinity cap changed',end:false});}));
 $('poison').addEventListener('change',()=>recompute({description:'Advertisement policy changed (cold restart)',end:false}));

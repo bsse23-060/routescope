@@ -82,6 +82,20 @@ with sync_playwright() as p:
     expect(page.locator('#topology-summary')).to_contain_text('6 routers')
     expect(page.locator('#dest')).to_have_value('F')
     expect(page.locator('#cost')).to_have_text('7')
+    page.locator('#remove-router-select').select_option('F')
+    page.locator('#remove-router').click()
+    expect(page.locator('#topology-summary')).to_contain_text('5 routers')
+    assert page.locator('#dest').input_value()!='F'
+    assert page.locator('#link-select').locator('option').count()==7
+    page.locator('#finish').click()
+    assert page.locator('#route-state').inner_text()=='PATH FOUND'
+    for router in ['B','C','D','E']:
+        page.locator('#remove-router-select').select_option(router)
+        page.locator('#remove-router').click()
+    expect(page.locator('#topology-summary')).to_contain_text('1 routers')
+    expect(page.locator('#remove-router')).to_be_disabled()
+    expect(page.locator('#cost')).to_have_text('0')
+
     assert not errors, errors
     assert not external, external
     if BASE.startswith('http://127.0.0.1'):
