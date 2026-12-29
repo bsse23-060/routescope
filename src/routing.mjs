@@ -54,13 +54,20 @@ export function vectorPath(table,source,target){
  * A finite advertisement alone does not establish a working path. */
 export function forwardingStatus(table,source,target,links){
  const result=vectorPath(table,source,target);
- if(result.loop)return {...result,status:'loop'};
- if(!result.path.length)return {...result,status:table[source]?.[target]?.cost===INF?'unreachable':'stale'};
- for(let i=1;i<result.path.length;i++){
-  const a=result.path[i-1],b=result.path[i];if(!links.some(e=>e.up&&((e.a===a&&e.b===b)||(e.a===b&&e.b===a))))return {...result,status:'stale'};
+ if(!result.path.length){
+  const unreachable=table[source]?.[target]?.cost===INF;
+  return {...result,status:unreachable?'unreachable':'stale',reason:unreachable?'No advertised route':'Next-hop chain is incomplete'};
  }
- const actualCost=result.path.slice(1).reduce((total,b,i)=>{const a=result.path[i];return total+links.find(e=>e.up&&((e.a===a&&e.b===b)||(e.a===b&&e.b===a))).weight},0);
- return {...result,status:actualCost===table[source][target].cost?'valid':'stale',actualCost};
+ let actualCost=0;
+ for(let i=1;i<result.path.length;i++){
+  const a=result.path[i-1],b=result.path[i];
+  const link=links.find(e=>(e.a===a&&e.b===b)||(e.a===b&&e.b===a));
+  if(!link||!link.up)return {...result,loop:false,status:'stale',reason:'Forwarding stops at '+a+' → '+b+' ('+(link?'failed':'removed')+' link)'};
+  actualCost+=link.weight;
+ }
+ if(result.loop)return {...result,status:'loop',reason:'Active links form a forwarding loop'};
+ if(actualCost!==table[source][target].cost)return {...result,status:'stale',actualCost,reason:'Physical path cost '+actualCost+' differs from advertised cost '+table[source][target].cost};
+ return {...result,status:'valid',actualCost,reason:'Physical path cost '+actualCost};
 }
 /** Identical warm-start line failure under two advertisement policies. */
 export function compareFailurePolicies(){

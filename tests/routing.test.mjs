@@ -46,3 +46,21 @@ test('router removal removes incident links and cold routing recomputes without 
  assert.throws(()=>removeRouter(nodes,links,'Z'),/Unknown router/);
  assert.throws(()=>removeRouter([nodes[0]],[],'A'),/at least one/);
 });
+
+test('physical failure takes priority over an advertised cycle; active loops still diagnosed',()=>{
+ const {nodes,links}=preset('triangle'),before=distanceVector(nodes,links,{cap:12});
+ links[1].up=false;
+ const warm=distanceVector(nodes,links,{initial:before.table,cap:12});
+ const loop=warm.frames.find(f=>vectorPath(f.table,'A','C').loop).table;
+ assert.equal(forwardingStatus(loop,'A','C',links).status,'loop');
+ links[0].up=false;
+ const blocked=forwardingStatus(loop,'A','C',links);
+ assert.equal(blocked.status,'stale');assert.equal(blocked.loop,false);
+ assert.match(blocked.reason,/A → B.*failed/);
+ const removed=forwardingStatus(loop,'A','C',[]);
+ assert.match(removed.reason,/removed/);
+ links[0].up=true;links[1].up=true;links[1].weight=5;
+ const mismatch=forwardingStatus(before.table,'A','C',links);
+ assert.equal(mismatch.actualCost,6);assert.equal(mismatch.status,'stale');
+ assert.match(mismatch.reason,/Physical path cost 6 differs from advertised cost 2/);
+});

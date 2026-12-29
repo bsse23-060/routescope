@@ -31,8 +31,10 @@ with sync_playwright() as p:
     page.locator('#reset').click()
     page.locator('#mode').select_option('dv')
     assert page.locator('#cost').inner_text()=='9'
+    assert page.locator('#routing-table tr').last.locator('td').last.inner_text()=='VALID'
     page.locator('#loop-lab').click()
     assert page.locator('#route-state').inner_text()=='LOOP'
+    assert page.locator('#routing-table tr').last.locator('td').last.inner_text()=='LOOP'
     if '--capture' in sys.argv: page.screenshot(path='docs/failure.png',full_page=True)
     page.locator('#finish').click()
     assert page.locator('#route-state').inner_text()=='UNREACHABLE'
@@ -40,6 +42,8 @@ with sync_playwright() as p:
     assert '3 rounds / 0 loop rounds / 6 vectors' in page.locator('#poison-result').inner_text()
     page.locator('#start').click()
     assert page.locator('#route-state').inner_text()=='STALE ROUTE'
+    assert 'failed link' in page.locator('#event-text').inner_text()
+    assert page.locator('#routing-table tr').last.locator('td').last.inner_text()=='STALE'
     page.locator('#source').select_option('B')
     assert page.locator('#round-label').inner_text()=='DV ROUND 0'
     assert page.locator('#route-state').inner_text()=='STALE ROUTE'
