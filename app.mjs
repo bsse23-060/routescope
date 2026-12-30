@@ -1,3 +1,4 @@
+import {indexShortestRoutes} from './src/alternatives.mjs';
 import {preset,validate,dijkstra,distanceVector,pathFromPrev,forwardingStatus,compareFailurePolicies,importExperiment,removeRouter,INF} from './src/routing.mjs';
 const $=id=>document.getElementById(id),svgNS='http://www.w3.org/2000/svg';
 const svg=(tag,attrs,text)=>{const e=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs||{}))e.setAttribute(k,v);if(text!==undefined)e.textContent=text;return e;};
@@ -21,7 +22,38 @@ function renderGraph(){const state=viewState(),focused=document.activeElement?.g
 }
 function renderChart(){const chart=$('chart');chart.replaceChildren();const data=dv.frames.slice(1).map(f=>f.changes),w=460,h=230,left=40,right=12,top=20,bottom=35,plotW=w-left-right,plotH=h-top-bottom,max=Math.max(1,...data);for(let i=0;i<=4;i++){const y=top+plotH-i*plotH/4;chart.append(svg('line',{x1:left,y1:y,x2:w-right,y2:y,stroke:'#d5cbb8','stroke-dasharray':'3 3'}),svg('text',{x:left-5,y:y+3,'text-anchor':'end',fill:'#756c5c','font-size':9},Math.round(max*i/4)));}const step=plotW/Math.max(1,data.length);for(let i=0;i<data.length;i++){const height=data[i]/max*plotH;chart.append(svg('rect',{x:left+i*step+Math.min(2,step/8),y:top+plotH-height,width:Math.max(.35,step-Math.min(4,step/4)),height:Math.max(.6,height),fill:mode==='dv'&&frame===i+1?'#b84719':'#788e81'}));}chart.append(svg('text',{x:left,y:h-12,fill:'#756c5c','font-size':10},'Round 1'),svg('text',{x:w-right,y:h-12,'text-anchor':'end',fill:'#756c5c','font-size':10},'Round '+dv.rounds));$('chart-caption').textContent='Synchronous rounds until no changes, or 200 rounds maximum. Each bar counts changed destination entries across routers.';}
 function renderTelemetry(){let table=dv.frames[mode==='dv'?frame:dv.frames.length-1].table;const rows=topology.nodes.map(n=>{const tr=document.createElement('tr'),l=ls.dist[n.id],v=table[source][n.id];const f=forwardingStatus(table,source,n.id,topology.links);for(const txt of [n.id,cost(l),cost(v.cost),v.next??'—',l===v.cost?'MATCH':'DIFFER',f.status.toUpperCase()]){const td=document.createElement('td');td.textContent=txt;if(['DIFFER','LOOP','STALE'].includes(txt))td.className='mismatch';tr.append(td);}return tr;});$('routing-table').replaceChildren(...rows);$('snapshot-label').textContent=mode==='dv'?'CURRENT DV ROUND VS FINAL LS':'FINAL COST COMPARISON';$('table-source').textContent=source;$('ls-cost').textContent=cost(ls.dist[dest]);$('dv-cost').textContent=cost(dv.table[source][dest].cost);$('ls-work').textContent=ls.relaxations+' relaxations / '+ls.steps.length+' settled';$('dv-work').textContent=dv.advertisements+' directed advertisements';$('dv-rounds').textContent=String(dv.rounds);$('dv-state').textContent=dv.converged?'Converged (stable round)':'Stopped at round limit';$('agreement').textContent=topology.nodes.filter(n=>ls.dist[n.id]===dv.table[source][n.id].cost).length+'/'+topology.nodes.length;renderChart();}
-function render(){const s=viewState();renderGraph();$('topology-summary').textContent=topology.nodes.length+' routers / '+topology.links.filter(e=>e.up).length+' active links';$('round-label').textContent=mode==='ls'?'SETTLED '+frame:'DV ROUND '+frame;$('route-text').textContent=s.path.length?s.path.join(' → '):'No route yet';$('cost').textContent=cost(s.value);$('route-state').textContent=s.loop?'LOOP':s.status==='stale'?'STALE ROUTE':s.path.length?(mode==='ls'&&frame<timelineLength()-1&&!s.visited.includes(dest)?'TENTATIVE':'PATH FOUND'):frame===timelineLength()-1?(mode==='dv'&&!dv.converged?'NOT CONVERGED':'UNREACHABLE'):'DISCOVERING';$('frame-label').textContent=frame+'/'+(timelineLength()-1);$('scrub').value=frame;$('scrub').max=timelineLength()-1;$('event-text').textContent=context+' · '+s.estimate+(s.reason?' · '+s.reason:'')+(s.loop?' · Forwarding loop!':'');$('prev').disabled=frame===0;$('next').disabled=frame===timelineLength()-1;renderTelemetry();}
+// Cache by the shortest-path computation and endpoint, not by playback frame.
+let altOwner, altDest, altIndex, altOrdinal = 1;
+function showAlternative() {
+ const path = altIndex.total ? altIndex.routeAt(altOrdinal) : null;
+ $('alt-number').value = path ? String(altOrdinal) : '';
+ $('alt-result').textContent = !path ? 'No active route.' :
+   'Route '+altOrdinal+' of '+altIndex.total+': '+path.routers.join(' → ')+
+   (path.costs.length ? ' · Link costs: '+path.costs.join(' + ')+' = '+altIndex.cost : ' · Same router, cost 0.');
+}
+function updateAlternatives() {
+ if(altOwner===ls && altDest===dest) return;
+ altOwner=ls; altDest=dest; altOrdinal=1;
+ altIndex=indexShortestRoutes(topology.nodes,topology.links,source,dest);
+ const {total,firstHops}=altIndex;
+ $('alt-summary').textContent=source+' → '+dest+': '+total+' shortest '+(total===1?'route':'routes')+
+   (total?' at cost '+altIndex.cost:'')+'.';
+ $('alt-hops').textContent=firstHops.length?'First hops (route count): '+firstHops.map(h=>h.router+' ('+h.routes+')').join(', ')+'.':'';
+ $('alt-number').max=String(Math.max(1,total));
+ $('alt-number').disabled=$('alt-go').disabled=total<2;
+ showAlternative();
+}
+function selectAlternative() {
+ const n=$('alt-number').valueAsNumber;
+ if(!Number.isInteger(n)||n<1||n>altIndex.total) {
+   $('alt-result').textContent='Enter a whole route number from 1 to '+altIndex.total+'.';
+   return;
+ }
+ altOrdinal=n;showAlternative();
+}
+$('alt-go').addEventListener('click',selectAlternative);
+$('alt-number').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();selectAlternative();}});
+function render(){updateAlternatives();const s=viewState();renderGraph();$('topology-summary').textContent=topology.nodes.length+' routers / '+topology.links.filter(e=>e.up).length+' active links';$('round-label').textContent=mode==='ls'?'SETTLED '+frame:'DV ROUND '+frame;$('route-text').textContent=s.path.length?s.path.join(' → '):'No route yet';$('cost').textContent=cost(s.value);$('route-state').textContent=s.loop?'LOOP':s.status==='stale'?'STALE ROUTE':s.path.length?(mode==='ls'&&frame<timelineLength()-1&&!s.visited.includes(dest)?'TENTATIVE':'PATH FOUND'):frame===timelineLength()-1?(mode==='dv'&&!dv.converged?'NOT CONVERGED':'UNREACHABLE'):'DISCOVERING';$('frame-label').textContent=frame+'/'+(timelineLength()-1);$('scrub').value=frame;$('scrub').max=timelineLength()-1;$('event-text').textContent=context+' · '+s.estimate+(s.reason?' · '+s.reason:'')+(s.loop?' · Forwarding loop!':'');$('prev').disabled=frame===0;$('next').disabled=frame===timelineLength()-1;renderTelemetry();}
 $('import').addEventListener('change',async()=>{const file=$('import').files[0];if(!file)return;const generation=++importGeneration;importPending=true;$('import').value='';$('import-status').textContent='Reading experiment...';try{
  if(file.size>8_000_000)throw Error('Choose an experiment JSON file up to 8 MB.');
  const raw=await file.text();if(generation!==importGeneration)return;const result=importExperiment(raw);importPending=false;
@@ -50,5 +82,5 @@ $('poison').addEventListener('change',()=>recompute({description:'Advertisement 
 $('loop-lab').addEventListener('click',()=>{$('preset').value='triangle';load('triangle');$('mode').value=mode='dv';$('warm').checked=true;topology.links[1].up=false;selected=1;controls();recompute({warm:true,description:'B–C failed; follow stale routes to C',end:false});step(1);const comparison=compareFailurePolicies();$('policy-comparison').hidden=false;for(const row of comparison){const cell=$(row.poisonReverse?'poison-result':'plain-result');cell.textContent=row.rounds+' rounds / '+row.loopRounds+' loop rounds / '+row.advertisements+' vectors';}});
 for(const [id,f] of [['start',()=>0],['prev',()=>frame-1],['next',()=>frame+1],['finish',()=>timelineLength()-1]])$(id).addEventListener('click',()=>{stop();step(f());});$('scrub').addEventListener('input',()=>{stop();step(Number($('scrub').value));});$('play').addEventListener('click',()=>{if(timer){stop();return;}if(frame===timelineLength()-1)step(0);timer=setInterval(()=>{if(frame===timelineLength()-1)stop();else step(frame+1);},500);$('play').textContent='Ⅱ PAUSE';});
 $('graph').addEventListener('pointermove',ev=>{if(!drag)return;cancelImport();const point=$('graph').createSVGPoint();point.x=ev.clientX;point.y=ev.clientY;const p=point.matrixTransform($('graph').getScreenCTM().inverse());const n=topology.nodes.find(n=>n.id===drag);n.x=Math.min(724,Math.max(36,p.x));n.y=Math.min(400,Math.max(36,p.y));renderGraph();});for(const e of ['pointerup','pointercancel'])$('graph').addEventListener(e,()=>{drag=null;});
-$('export').addEventListener('click',()=>{const report={schema:'routescope.experiment.v1',topology,source,dest,mode,frame,cap,context,poisonReverse:dv.poisonReverse,linkState:{dist:ls.dist,relaxations:ls.relaxations,steps:ls.steps},distanceVector:dv};const b=new Blob([JSON.stringify(report,(_k,v)=>v===INF?'Infinity':v,2)+'\n'],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='routescope-experiment.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);});
+$('export').addEventListener('click',()=>{const report={schema:'routescope.experiment.v1',topology,source,dest,mode,frame,cap,context,poisonReverse:dv.poisonReverse,shortestRoutes:{cost:altIndex.cost,total:altIndex.total,firstHops:altIndex.firstHops,inspected:altIndex.total?{ordinal:altOrdinal,...altIndex.routeAt(altOrdinal)}:null},linkState:{dist:ls.dist,relaxations:ls.relaxations,steps:ls.steps},distanceVector:dv};const b=new Blob([JSON.stringify(report,(_k,v)=>v===INF?'Infinity':v,2)+'\n'],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='routescope-experiment.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);});
 controls();recompute();

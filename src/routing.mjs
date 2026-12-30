@@ -78,7 +78,14 @@ export function compareFailurePolicies(){
   return {poisonReverse,rounds:after.rounds,converged:after.converged,loopRounds:after.frames.filter(f=>f.round>0&&vectorPath(f.table,'A','C').loop).length,advertisements:after.advertisements};
  });
 }
+// Connectivity: SNDlib polska (2005). Layout is schematic; all costs are one hop.
+// Short labels: GDA Gdansk, BYD Bydgoszcz, KOL Kolobrzeg, KAT Katowice,
+// KRA Krakow, BIA Bialystok, LOD Lodz, POZ Poznan, RZE Rzeszow,
+// SZC Szczecin, WAR Warsaw, WRO Wroclaw.
 export const presets={
+ polska:{name:'Polska · historical benchmark',
+   nodes:[['GDA',350,55],['KOL',175,55],['SZC',65,120],['POZ',190,195],['WAR',535,215],['BIA',680,140],['WRO',210,290],['LOD',390,245],['KAT',345,345],['KRA',450,385],['RZE',610,370],['BYD',300,145]].map(([id,x,y])=>({id,x,y})),
+   links:[['GDA','WAR'],['GDA','KOL'],['BYD','KOL'],['BYD','POZ'],['BYD','WAR'],['KOL','SZC'],['KAT','KRA'],['KAT','LOD'],['KAT','WRO'],['KRA','RZE'],['KRA','WAR'],['BIA','RZE'],['BIA','WAR'],['LOD','WAR'],['LOD','WRO'],['POZ','SZC'],['POZ','WRO'],['GDA','BIA']].map(([a,b])=>[a,b,1])},
  metro:{name:'Metro backbone',nodes:[{id:'A',x:100,y:220},{id:'B',x:260,y:95},{id:'C',x:270,y:350},{id:'D',x:455,y:110},{id:'E',x:460,y:335},{id:'F',x:655,y:220}],links:[['A','B',3],['A','C',5],['B','C',2],['B','D',4],['C','E',2],['D','E',3],['D','F',5],['E','F',2],['C','D',7]]},
  line:{name:'Five-hop corridor',nodes:[{id:'A',x:95,y:220},{id:'B',x:240,y:150},{id:'C',x:385,y:220},{id:'D',x:530,y:150},{id:'E',x:675,y:220}],links:[['A','B',2],['B','C',2],['C','D',2],['D','E',2]]},
  triangle:{name:'Count-to-infinity lab',nodes:[{id:'A',x:170,y:220},{id:'B',x:390,y:120},{id:'C',x:610,y:220}],links:[['A','B',1],['B','C',1]]},

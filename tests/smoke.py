@@ -13,6 +13,35 @@ with sync_playwright() as p:
     page.locator('#route-text').wait_for()
     assert 'F' in page.locator('#route-text').inner_text()
     assert page.locator('#cost').inner_text()=='9'
+    # The alternative must have the same physical cost, without changing the simulator.
+    expect(page.locator('#alt-summary')).to_have_text('A → F: 2 shortest routes at cost 9.')
+    original=page.locator('#route-text').inner_text()
+    page.get_by_label('Route number').fill('2')
+    page.get_by_label('Route number').press('Enter')
+    expect(page.locator('#alt-result')).to_contain_text('A → C → E → F · Link costs: 5 + 2 + 2 = 9')
+    page.locator('#start').click()
+    expect(page.locator('#alt-result')).to_contain_text('Route 2 of 2')
+    page.locator('#finish').click()
+    expect(page.locator('#route-text')).to_have_text(original)
+    with page.expect_download() as alt_file: page.locator('#export').click()
+    import json
+    exported=json.loads(pathlib.Path(alt_file.value.path()).read_text())
+    assert exported['shortestRoutes']['inspected']=={'ordinal':2,'routers':['A','C','E','F'],'costs':[5,2,2]}
+    page.get_by_label('Route number').fill('3')
+    page.get_by_role('button',name='Inspect route').click()
+    expect(page.locator('#alt-result')).to_contain_text('Enter a whole route number')
+    page.locator('#preset').select_option('polska')
+    expect(page.locator('#topology-summary')).to_have_text('12 routers / 18 active links')
+    expect(page.locator('#alt-summary')).to_have_text('GDA → BYD: 2 shortest routes at cost 2.')
+    expect(page.locator('#alt-result')).to_contain_text('GDA → KOL → BYD')
+    page.get_by_label('Route number').fill('2')
+    page.get_by_role('button',name='Inspect route').click()
+    expect(page.locator('#alt-result')).to_contain_text('GDA → WAR → BYD')
+    page.locator('#toggle-link').click()  # GDA–WAR down
+    expect(page.locator('#alt-summary')).to_have_text('GDA → BYD: 1 shortest route at cost 2.')
+    expect(page.locator('#alt-result')).to_contain_text('GDA → KOL → BYD')
+    expect(page.get_by_role('button',name='Inspect route')).to_be_disabled()
+    page.locator('#preset').select_option('metro')
     if '--capture' in sys.argv: page.screenshot(path='docs/workbench.png',full_page=True)
     page.locator('[data-link-index="1"]').focus()
     page.keyboard.press("Enter")
@@ -35,6 +64,7 @@ with sync_playwright() as p:
     page.locator('#loop-lab').click()
     assert page.locator('#route-state').inner_text()=='LOOP'
     assert page.locator('#routing-table tr').last.locator('td').last.inner_text()=='LOOP'
+    expect(page.locator('#alt-result')).to_have_text('No active route.')
     if '--capture' in sys.argv: page.screenshot(path='docs/failure.png',full_page=True)
     page.locator('#finish').click()
     assert page.locator('#route-state').inner_text()=='UNREACHABLE'
@@ -111,6 +141,10 @@ with sync_playwright() as p:
     mobile.goto(BASE)
     assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     assert mobile.locator('#cost').inner_text()=='9'
+    mobile.get_by_label('Route number').fill('2')
+    mobile.get_by_role('button',name='Inspect route').click()
+    expect(mobile.locator('#alt-result')).to_contain_text('Route 2 of 2')
+    assert mobile.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
     mobile.locator('#mode').select_option('dv')
     mobile.locator('#loop-lab').click()
     mobile.locator('#finish').click()

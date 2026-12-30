@@ -14,12 +14,20 @@ The root directory is a self-contained static site (GitHub Pages compatible). St
 
 ## Experiment workflow
 
-1. Select one of the four topology presets and source/destination routers.
+1. Select one of the five topology presets and source/destination routers.
 2. Toggle between **Link-state / Dijkstra** and **Distance-vector / BF**. Step, scrub, or autoplay computed frames.
 3. Drag router locations, add a router or connection, edit a connection's positive integer cost, or fail/restore a connection.
 4. Use **Run count-to-infinity demo** to disconnect B–C in a three-router corridor while preserving old distance advertisements. Observe A and B temporarily forwarding toward each other before routes become unreachable under the infinity cap.
 5. Enable **split horizon with poison reverse** and repeat the same failure. The matched comparison computes both policies on an identical fixture; the checkbox controls the actual playback. Stale finite advertisements are explicitly labeled when the next-hop chain traverses a failed or removed link or its physical cost disagrees. The selected DV route explains the first blocking link or cost mismatch, and the routing table reports each destination’s actual forwarding status independently of advertised-cost agreement. An advertised cycle counts as a forwarding loop only if every link in its traced path remains active.
 6. Inspect the route table, final-cost agreement and distance-vector update chart. Export the experiment (topology, complete traces and advertised paths) as JSON. Unreachable costs are serialized as the string `"Infinity"`.
+
+### Inspect all equally short routes
+
+The **Equal-cost route explorer** beside the telemetry reads the active topology, not the displayed DV round. On Metro, A → F has two cost-9 paths: A–B–C–E–F and A–C–E–F. Type a route number and press Enter to inspect the hop sequence and sum its link weights. Editing a link or changing endpoints rebuilds the index; rewinding the simulation preserves the inspected route. The route number is a browsing order (by router ID), not a ranking of route quality. Inspecting alternatives does not change the deterministic forwarding path or simulate traffic sharing. The JSON export includes the total, counts by first hop, and the inspected path.
+
+Try the **Polska / SNDlib benchmark**. GDA (Gdansk) → BYD (Bydgoszcz) has two 2-hop paths, via KOL (Kolobrzeg) or WAR (Warsaw). Fail GDA–WAR and only the first remains. This schematic uses the 12-city, 18-link adjacency from [SNDlib's 2005 Polska instance](https://sndlib.put.poznan.pl/polska.overview.action) ([source](https://sndlib.put.poznan.pl/download/sndlib-networks-native/polska.txt); S. Orlowski et al., *SNDlib 1.0 — Survivable Network Design Library*). Each link is assigned a unit cost for this hop-count exercise; no historical costs, traffic, latency or current network state are implied.
+
+Internally, each eligible edge must reduce the remaining distance by its positive weight. Counting suffix paths in this acyclic graph gives the exact total. To inspect an arbitrary path, the explorer skips entire subtrees by their counts rather than listing every route in memory. Tests compare all 144 ordered Polska pairs against independent exhaustive simple-path enumeration and index a worst-case 65,536-route example.
 
 ### Restore and explain an experiment
 
@@ -74,7 +82,7 @@ Computed by the pure engine, starting from empty distance vectors (cost cap 1000
 | Count-to-infinity | 3 | 2 | 2 | 2 | 3 | 12 |
 | Campus mesh | 6 | 9 | 7 | 9 | 4 | 72 |
 
-The warm-start failure preset (cap 12) produces A → B → A forwarding loops over rounds 1–9; the vector tables stabilize by round 12. With poison reverse, the identical failure reaches a stable round in 3 rounds (6 directed advertisements) with zero loop rounds, versus 12 rounds (24 advertisements) and 9 loop rounds for plain BF. Poison reverse does not prevent every possible multi-router loop. **[Matched policy comparison screenshot](docs/policy-comparison.png).** All 106 source/destination pairs across these four cold-start presets match Dijkstra costs. The unit test also checks 40 seeded generated graphs with arbitrary disconnections.
+The warm-start failure preset (cap 12) produces A → B → A forwarding loops over rounds 1–9; the vector tables stabilize by round 12. With poison reverse, the identical failure reaches a stable round in 3 rounds (6 directed advertisements) with zero loop rounds, versus 12 rounds (24 advertisements) and 9 loop rounds for plain BF. Poison reverse does not prevent every possible multi-router loop. **[Matched policy comparison screenshot](docs/policy-comparison.png).** All 250 source/destination pairs across the five cold-start presets (including Polska) match Dijkstra costs. The unit test also checks 40 seeded generated graphs with arbitrary disconnections.
 
 ## Model limitations
 
@@ -87,6 +95,6 @@ This is an educational model, not a simulator of the full OSPF or RIP protocol. 
 - [GNS3 documentation](https://docs.gns3.com/) — topology-centric network workbench inspiration only; original branding, interface, engine and fixture topology.
 - [Dijkstra's original shortest-path paper (1959)](https://doi.org/10.1007/BF01386390).
 
-Created with AI assistance as a portfolio-oriented educational implementation. Topologies are original synthetic fixtures, not production networks or private user data. No independent performance or real-network deployment is claimed.
+Created with AI assistance as a portfolio-oriented educational implementation. Four topologies are original synthetic fixtures; Polska is an attributed historical benchmark. No live production or private user data are used. No independent performance or real-network deployment is claimed.
 
 Remove an existing router using the **Remove router** selector; its incident links are removed in the same edit. If an endpoint disappears, a remaining router is selected, and both routing tables restart cold because the router set has changed. At least one router is required.
